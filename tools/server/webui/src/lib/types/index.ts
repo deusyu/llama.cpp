@@ -134,7 +134,11 @@ export type {
 	MCPCachedResource,
 	MCPResourceAttachment,
 	MCPResourceSubscription,
-	MCPServerResources
+	MCPServerResources,
+	MCPServerApprovalSettings,
+	MCPToolApprovalOverride,
+	MCPToolApprovalRequest,
+	MCPToolApprovalDecision
 } from './mcp';
 
 // Agentic types

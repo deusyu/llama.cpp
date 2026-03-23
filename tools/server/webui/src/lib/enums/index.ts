@@ -38,7 +38,8 @@ export {
 	HealthCheckStatus,
 	MCPContentType,
 	MCPRefType,
-	JsonSchemaType
+	JsonSchemaType,
+	MCPToolApprovalMode
 } from './mcp';
 
 export { ModelModality } from './model';

@@ -20,6 +20,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { ChatService } from '$lib/services';
 import { config } from '$lib/stores/settings.svelte';
 import { mcpStore } from '$lib/stores/mcp.svelte';
+import { mcpApprovalStore } from '$lib/stores/mcp-approval.svelte';
 import { modelsStore } from '$lib/stores/models.svelte';
 import { isAbortError } from '$lib/utils';
 import {
@@ -273,6 +274,7 @@ class AgenticStore {
 			onError?.(normalizedError);
 			return { handled: true, error: normalizedError };
 		} finally {
+			mcpApprovalStore.clearAll();
 			this.updateSession(conversationId, { isRunning: false });
 			await mcpStore
 				.releaseConnection()
@@ -526,8 +528,16 @@ class AgenticStore {
 				let toolSuccess = true;
 
 				try {
-					const executionResult = await mcpStore.executeTool(mcpCall, signal);
-					result = executionResult.content;
+					const serverName = mcpStore.getToolServer(toolCall.function.name) ?? '';
+					const decision = await mcpApprovalStore.gate(mcpCall, serverName, signal);
+
+					if (!decision.approved) {
+						result = 'Tool call denied by user.';
+						toolSuccess = false;
+					} else {
+						const executionResult = await mcpStore.executeTool(mcpCall, signal);
+						result = executionResult.content;
+					}
 				} catch (error) {
 					if (isAbortError(error)) {
 						onComplete?.(

@@ -1,4 +1,9 @@
-import type { MCPConnectionPhase, MCPLogLevel, HealthCheckStatus } from '$lib/enums/mcp';
+import type {
+	MCPConnectionPhase,
+	MCPLogLevel,
+	HealthCheckStatus,
+	MCPToolApprovalMode
+} from '$lib/enums/mcp';
 import type {
 	Client,
 	ClientCapabilities as SDKClientCapabilities,
@@ -215,7 +220,42 @@ export type MCPServerSettingsEntry = {
 	name?: string;
 	iconUrl?: string;
 	useProxy?: boolean;
+	approval?: MCPServerApprovalSettings;
 };
+
+/**
+ * Approval settings for an MCP server
+ */
+export interface MCPServerApprovalSettings {
+	defaultMode: MCPToolApprovalMode;
+	toolOverrides: MCPToolApprovalOverride[];
+}
+
+/**
+ * Per-tool approval mode override
+ */
+export interface MCPToolApprovalOverride {
+	toolName: string;
+	mode: MCPToolApprovalMode;
+}
+
+/**
+ * Pending approval request bridging the agentic loop and UI
+ */
+export interface MCPToolApprovalRequest {
+	id: string;
+	toolCall: MCPToolCall;
+	serverName: string;
+	resolve: (decision: MCPToolApprovalDecision) => void;
+}
+
+/**
+ * User decision on a pending tool approval
+ */
+export interface MCPToolApprovalDecision {
+	approved: boolean;
+	alwaysApprove?: boolean;
+}
 
 export interface MCPHostManagerConfig {
 	servers: MCPClientConfig['servers'];

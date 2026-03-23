@@ -58,6 +58,15 @@ export enum JsonSchemaType {
 }
 
 /**
+ * Approval modes for MCP tool calls
+ */
+export enum MCPToolApprovalMode {
+	AUTO = 'auto',
+	ASK = 'ask',
+	DENY = 'deny'
+}
+
+/**
  * Reference types for MCP completions
  */
 export enum MCPRefType {

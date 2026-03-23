@@ -1,5 +1,11 @@
-import type { MCPServerSettingsEntry, MCPResourceContent, MCPResourceInfo } from '$lib/types';
+import type {
+	MCPServerSettingsEntry,
+	MCPResourceContent,
+	MCPResourceInfo,
+	MCPServerApprovalSettings
+} from '$lib/types';
 import {
+	MCPToolApprovalMode,
 	MCPTransportType,
 	MCPLogLevel,
 	UrlProtocol,
@@ -83,6 +89,9 @@ export function parseMcpServerSettings(rawServers: unknown): MCPServerSettingsEn
 				? (entry as { id: string }).id.trim()
 				: `${MCP_SERVER_ID_PREFIX}-${index + 1}`;
 
+		const rawApproval = (entry as { approval?: unknown })?.approval;
+		const approval = parseApprovalSettings(rawApproval);
+
 		return {
 			id,
 			enabled: Boolean((entry as { enabled?: unknown })?.enabled),
@@ -90,9 +99,46 @@ export function parseMcpServerSettings(rawServers: unknown): MCPServerSettingsEn
 			name: (entry as { name?: string })?.name,
 			requestTimeoutSeconds: DEFAULT_MCP_CONFIG.requestTimeoutSeconds,
 			headers: headers || undefined,
-			useProxy: Boolean((entry as { useProxy?: unknown })?.useProxy)
+			useProxy: Boolean((entry as { useProxy?: unknown })?.useProxy),
+			...(approval ? { approval } : {})
 		} satisfies MCPServerSettingsEntry;
 	});
+}
+
+/**
+ * Parse and validate approval settings from a raw config entry.
+ */
+function parseApprovalSettings(raw: unknown): MCPServerApprovalSettings | undefined {
+	if (!raw || typeof raw !== 'object') return undefined;
+	const obj = raw as Record<string, unknown>;
+
+	const validModes = Object.values(MCPToolApprovalMode) as string[];
+	const defaultMode =
+		typeof obj.defaultMode === 'string' && validModes.includes(obj.defaultMode)
+			? (obj.defaultMode as MCPToolApprovalMode)
+			: MCPToolApprovalMode.AUTO;
+
+	const toolOverrides = Array.isArray(obj.toolOverrides)
+		? obj.toolOverrides
+				.filter(
+					(o: unknown) =>
+						o &&
+						typeof o === 'object' &&
+						typeof (o as Record<string, unknown>).toolName === 'string' &&
+						validModes.includes((o as Record<string, unknown>).mode as string)
+				)
+				.map((o: unknown) => ({
+					toolName: (o as { toolName: string }).toolName,
+					mode: (o as { mode: MCPToolApprovalMode }).mode
+				}))
+		: [];
+
+	// Only persist if non-default
+	if (defaultMode === MCPToolApprovalMode.AUTO && toolOverrides.length === 0) {
+		return undefined;
+	}
+
+	return { defaultMode, toolOverrides };
 }
 
 /**

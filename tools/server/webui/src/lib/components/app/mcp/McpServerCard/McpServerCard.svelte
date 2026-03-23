@@ -2,7 +2,11 @@
 	import { tick } from 'svelte';
 	import * as Card from '$lib/components/ui/card';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import type { MCPServerSettingsEntry, HealthCheckState } from '$lib/types';
+	import type {
+		MCPServerSettingsEntry,
+		HealthCheckState,
+		MCPServerApprovalSettings
+	} from '$lib/types';
 	import { HealthCheckStatus } from '$lib/enums';
 	import { mcpStore } from '$lib/stores/mcp.svelte';
 	import {
@@ -91,6 +95,10 @@
 		}
 	}
 
+	function handleApprovalChange(approval: MCPServerApprovalSettings) {
+		onUpdate({ approval });
+	}
+
 	function handleDeleteClick() {
 		showDeleteDialog = true;
 	}
@@ -154,7 +162,11 @@
 				{/if}
 
 				{#if tools.length > 0}
-					<McpServerCardToolsList {tools} />
+					<McpServerCardToolsList
+						{tools}
+						approval={server.approval}
+						onApprovalChange={handleApprovalChange}
+					/>
 				{/if}
 
 				{#if connectionLogs.length > 0}

@@ -6,14 +6,17 @@
 		SyntaxHighlightedCode
 	} from '$lib/components/app';
 	import { config } from '$lib/stores/settings.svelte';
-	import { Wrench, Loader2, AlertTriangle, Brain } from '@lucide/svelte';
+	import { Wrench, Loader2, AlertTriangle, Brain, ShieldQuestion } from '@lucide/svelte';
 	import { AgenticSectionType, AttachmentType, FileTypeText } from '$lib/enums';
 	import { formatJsonPretty } from '$lib/utils';
 	import { ATTACHMENT_SAVED_REGEX, NEWLINE_SEPARATOR } from '$lib/constants';
 	import { parseAgenticContent, type AgenticSection } from '$lib/utils';
+	import { mcpApprovalStore } from '$lib/stores/mcp-approval.svelte';
 	import type { DatabaseMessage, DatabaseMessageExtraImageFile } from '$lib/types/database';
 	import type { ChatMessageAgenticTimings, ChatMessageAgenticTurnStats } from '$lib/types/chat';
 	import { ChatMessageStatsView } from '$lib/enums';
+
+	let alwaysApproveChecked: Record<string, boolean> = $state({});
 
 	interface Props {
 		message?: DatabaseMessage;
@@ -188,17 +191,25 @@
 		</CollapsibleContentBlock>
 	{:else if section.type === AgenticSectionType.TOOL_CALL || section.type === AgenticSectionType.TOOL_CALL_PENDING}
 		{@const isPending = section.type === AgenticSectionType.TOOL_CALL_PENDING}
-		{@const toolIcon = isPending ? Loader2 : Wrench}
-		{@const toolIconClass = isPending ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+		{@const pendingApproval = isPending
+			? mcpApprovalStore.pendingRequests.find((r) => r.toolCall.function.name === section.toolName)
+			: undefined}
+		{@const isAwaitingApproval = !!pendingApproval}
+		{@const toolIcon = isAwaitingApproval ? ShieldQuestion : isPending ? Loader2 : Wrench}
+		{@const toolIconClass = isAwaitingApproval
+			? 'h-4 w-4 text-yellow-500'
+			: isPending
+				? 'h-4 w-4 animate-spin'
+				: 'h-4 w-4'}
 
 		<CollapsibleContentBlock
-			open={isExpanded(index, section)}
-			class="my-2"
+			open={isAwaitingApproval || isExpanded(index, section)}
+			class={isAwaitingApproval ? 'my-2 border-yellow-500/50' : 'my-2'}
 			icon={toolIcon}
 			iconClass={toolIconClass}
 			title={section.toolName || ''}
-			subtitle={isPending ? 'executing...' : undefined}
-			isStreaming={isPending}
+			subtitle={isAwaitingApproval ? 'awaiting approval' : isPending ? 'executing...' : undefined}
+			isStreaming={isPending && !isAwaitingApproval}
 			onToggle={() => toggleExpanded(index, section)}
 		>
 			{#if section.toolArgs && section.toolArgs !== '{}'}
@@ -214,34 +225,72 @@
 				</div>
 			{/if}
 
-			<div class="pt-3">
-				<div class="my-3 flex items-center gap-2 text-xs text-muted-foreground">
-					<span>Result:</span>
+			{#if isAwaitingApproval && pendingApproval}
+				<div class="pt-3">
+					<div class="flex items-center gap-2">
+						<label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+							<input
+								type="checkbox"
+								class="rounded"
+								bind:checked={alwaysApproveChecked[pendingApproval.id]}
+							/>
+							Always approve this tool
+						</label>
+					</div>
+					<div class="mt-2 flex gap-2">
+						<button
+							class="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+							onclick={() =>
+								mcpApprovalStore.resolveRequest(pendingApproval.id, {
+									approved: true,
+									alwaysApprove: alwaysApproveChecked[pendingApproval.id]
+								})}
+						>
+							Approve
+						</button>
+						<button
+							class="text-destructive-foreground rounded-md bg-destructive px-3 py-1.5 text-xs font-medium hover:bg-destructive/90"
+							onclick={() =>
+								mcpApprovalStore.resolveRequest(pendingApproval.id, {
+									approved: false
+								})}
+						>
+							Deny
+						</button>
+					</div>
+				</div>
+			{:else}
+				<div class="pt-3">
+					<div class="my-3 flex items-center gap-2 text-xs text-muted-foreground">
+						<span>Result:</span>
 
-					{#if isPending}
-						<Loader2 class="h-3 w-3 animate-spin" />
+						{#if isPending}
+							<Loader2 class="h-3 w-3 animate-spin" />
+						{/if}
+					</div>
+					{#if section.toolResult}
+						<div class="overflow-auto rounded-lg border border-border bg-muted p-4">
+							{#each section.parsedLines as line, i (i)}
+								<div class="font-mono text-xs leading-relaxed whitespace-pre-wrap">
+									{line.text}
+								</div>
+								{#if line.image}
+									<img
+										src={line.image.base64Url}
+										alt={line.image.name}
+										class="mt-2 mb-2 h-auto max-w-full rounded-lg"
+										loading="lazy"
+									/>
+								{/if}
+							{/each}
+						</div>
+					{:else if isPending}
+						<div class="rounded bg-muted/30 p-2 text-xs text-muted-foreground italic">
+							Waiting for result...
+						</div>
 					{/if}
 				</div>
-				{#if section.toolResult}
-					<div class="overflow-auto rounded-lg border border-border bg-muted p-4">
-						{#each section.parsedLines as line, i (i)}
-							<div class="font-mono text-xs leading-relaxed whitespace-pre-wrap">{line.text}</div>
-							{#if line.image}
-								<img
-									src={line.image.base64Url}
-									alt={line.image.name}
-									class="mt-2 mb-2 h-auto max-w-full rounded-lg"
-									loading="lazy"
-								/>
-							{/if}
-						{/each}
-					</div>
-				{:else if isPending}
-					<div class="rounded bg-muted/30 p-2 text-xs text-muted-foreground italic">
-						Waiting for result...
-					</div>
-				{/if}
-			</div>
+			{/if}
 		</CollapsibleContentBlock>
 	{:else if section.type === AgenticSectionType.REASONING}
 		<CollapsibleContentBlock
